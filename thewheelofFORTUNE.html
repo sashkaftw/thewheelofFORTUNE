@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Колесо фортуны — выбор дежурного</title>
+<style>
+  :root{
+    --bg1:#0f172a; --bg2:#1e293b;
+    --card:#ffffff; --ink:#0f172a; --muted:#64748b;
+    --accent:#f43f5e; --accent2:#8b5cf6; --gold:#fbbf24;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    background:radial-gradient(1200px 800px at 20% -10%, #312e81 0%, transparent 60%),
+               radial-gradient(1000px 700px at 110% 110%, #7f1d1d 0%, transparent 55%),
+               linear-gradient(160deg, var(--bg1), var(--bg2));
+    color:var(--ink);
+    min-height:100vh;
+    display:flex; align-items:center; justify-content:center;
+    padding:36px;
+  }
+  .app{
+    width:min(100%, 1360px);
+    display:grid; grid-template-columns:1fr 1fr; gap:36px;
+  }
+  .panel{
+    background:var(--card);
+    border-radius:24px;
+    padding:36px 40px;
+    box-shadow:0 24px 60px -20px rgba(0,0,0,.6);
+  }
+  h1{font-size:30px; letter-spacing:-.3px; margin-bottom:64px; text-align:center;}
+  .sub{color:var(--muted); font-size:14px; margin-bottom:20px;}
+
+  /* Wheel */
+  .wheel-wrap{position:relative; width:min(100%, 600px); margin:0 auto;}
+  .wheel-canvas{width:100%; display:block;}
+  .pointer{
+    position:absolute; top:-16px; left:50%; transform:translateX(-50%);
+    width:0; height:0; border-left:26px solid transparent; border-right:26px solid transparent;
+    border-top:56px solid var(--gold);
+    filter:drop-shadow(0 4px 6px rgba(0,0,0,.4));
+    z-index:3;
+  }
+  .pointer::after{
+    content:''; position:absolute; top:-62px; left:-12px;
+    width:24px; height:24px; border-radius:50%; background:var(--gold);
+  }
+  .center-hub{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    z-index:3;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .center-hub button{
+    border:none; cursor:pointer; width:120px; height:120px; border-radius:50%;
+    background:linear-gradient(135deg, var(--accent), var(--accent2));
+    color:#fff; font-size:18px; font-weight:700; line-height:1.1;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    box-shadow:0 6px 14px rgba(0,0,0,.3);
+    transition:transform .1s ease;
+  }
+  .center-hub button:active{transform:scale(.92);}
+  .center-hub button:disabled{filter:grayscale(.7); cursor:not-allowed;}
+
+  .result{
+    margin-top:24px; text-align:center; min-height:72px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .result-box{
+    background:#fef3c7; border:1px solid #fde68a; color:#92400e;
+    border-radius:16px; padding:16px 28px; font-size:22px; font-weight:700;
+    display:none;
+  }
+  .result-box.show{display:block; animation:pop .35s ease;}
+  .result-box b{color:#b45309;}
+  @keyframes pop{0%{transform:scale(.7); opacity:0;} 100%{transform:scale(1); opacity:1;}}
+  .no-names{color:var(--muted); font-size:17px;}
+
+  /* List editor */
+  .section-title{font-size:17px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin-bottom:14px;}
+  .name-list{display:flex; flex-wrap:wrap; gap:10px; margin-bottom:20px;}
+  .chip{
+    display:inline-flex; align-items:center; gap:8px;
+    background:#eef2ff; color:#3730a3; padding:10px 16px; border-radius:999px; font-size:16px; font-weight:600;
+  }
+  .chip .x{cursor:pointer; color:#6366f1; font-weight:800; font-size:18px; line-height:1;}
+  .chip .x:hover{color:var(--accent);}
+  .add-row{display:flex; gap:10px; margin-bottom:22px;}
+  .add-row input{
+    flex:1; padding:14px 18px; border-radius:14px; border:1px solid #cbd5e1; font-size:17px; outline:none;
+  }
+  .add-row input:focus{border-color:var(--accent2); box-shadow:0 0 0 3px rgba(139,92,246,.15);}
+  button.primary{
+    border:none; cursor:pointer; background:linear-gradient(135deg, var(--accent), var(--accent2));
+    color:#fff; font-weight:700; font-size:17px; padding:14px 20px; border-radius:14px;
+    box-shadow:0 8px 18px -8px rgba(139,92,246,.7); transition:transform .1s;
+  }
+  button.primary:active{transform:scale(.96);}
+  button.ghost{
+    border:1px solid #cbd5e1; background:#fff; color:#475569; cursor:pointer;
+    font-weight:600; font-size:16px; padding:14px 20px; border-radius:14px;
+  }
+  button.ghost:hover{background:#f1f5f9;}
+  .hint{font-size:15px; color:var(--muted); line-height:1.6;}
+  .actions{display:flex; gap:12px; margin-top:6px; flex-wrap:wrap;}
+  .saved-note{color:#15803d; font-size:15px; font-weight:600; margin-top:12px; display:none;}
+
+  @media (max-width: 860px){
+    .app{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- Wheel panel -->
+    <div class="panel">
+      <h1>🎲 Колесо фортуны 🎰</h1>
+
+      <div class="wheel-wrap">
+        <div class="pointer"></div>
+        <canvas id="wheel" class="wheel-canvas" width="1290" height="1290"></canvas>
+        <div class="center-hub"><button id="spinBtn" title="Крутить"><span style="font-size:34px;">🥁</span><span>Крути барабан</span></button></div>
+      </div>
+
+      <div class="result">
+        <div id="result" class="no-names">Добавьте имена участников, чтобы начать</div>
+      </div>
+    </div>
+
+    <!-- Editor panel -->
+    <div class="panel">
+      <div class="section-title">Состав команды</div>
+      <div id="nameList" class="name-list"></div>
+
+      <div class="add-row">
+        <input id="newName" type="text" placeholder="Имя участника" maxlength="30">
+        <button id="addBtn" class="primary">Добавить</button>
+      </div>
+
+      <div class="actions">
+        <button id="clearBtn" class="ghost">Очистить список</button>
+      </div>
+      <div id="savedNote" class="saved-note">✓ Список сохранён</div>
+
+      <div class="section-title" style="margin-top:22px;">Как это работает</div>
+      <p class="hint">
+        Колесо выбирает одного случайного КОЛЛЕГУ, который будет вести дейлики на следующей неделе.
+      </p>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('wheel');
+  const ctx = canvas.getContext('2d');
+  const spinBtn = document.getElementById('spinBtn');
+  const addBtn = document.getElementById('addBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const newName = document.getElementById('newName');
+  const nameListEl = document.getElementById('nameList');
+  const resultEl = document.getElementById('result');
+  const savedNote = document.getElementById('savedNote');
+
+  const STORAGE_KEY = 'wheel_names_v1';
+  let names = [];
+  let rotation = 0;
+  let spinning = false;
+
+  const PALETTE = ['#f43f5e','#f97316','#fbbf24','#22c55e','#06b6d4','#6366f1','#a855f7','#ec4899',
+                   '#ef4444','#84cc16','#14b8a6','#3b82f6','#d946ef','#eab308'];
+
+  function load(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      names = raw ? JSON.parse(raw) : ['Алексей','Мария','Иван','Ольга','Дмитрий'];
+    }catch(e){ names = ['Алексей','Мария','Иван','Ольга','Дмитрий']; }
+    render();
+  }
+
+  function save(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(names)); }catch(e){}
+    flashSaved();
+  }
+
+  function flashSaved(){
+    savedNote.style.display='block';
+    clearTimeout(flashSaved._t);
+    flashSaved._t = setTimeout(()=> savedNote.style.display='none', 1600);
+  }
+
+  function renderNames(){
+    nameListEl.innerHTML='';
+    if(!names.length){ nameListEl.innerHTML='<span class="hint">Список пуст — добавьте имена.</span>'; return; }
+    names.forEach((n, i)=>{
+      const chip = document.createElement('span');
+      chip.className='chip';
+      chip.innerHTML = '<span>'+escapeHtml(n)+'</span><span class="x" title="Убрать">&times;</span>';
+      chip.querySelector('.x').addEventListener('click', ()=>{
+        names.splice(i,1); save(); render();
+      });
+      nameListEl.appendChild(chip);
+    });
+  }
+
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function drawWheel(rotationDeg){
+    const size = canvas.width;
+    const cx = size/2, cy = size/2, r = size/2 - 8;
+    ctx.clearRect(0,0,size,size);
+    if(!names.length){
+      ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fillStyle='#e2e8f0'; ctx.fill();
+      ctx.fillStyle='#94a3b8'; ctx.font='bold 52px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('Нет имён', cx, cy);
+      return;
+    }
+    const n = names.length;
+    const seg = Math.PI*2 / n;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotationDeg * Math.PI/180);
+    for(let i=0;i<n;i++){
+      const start = i*seg;
+      ctx.beginPath();
+      ctx.moveTo(0,0);
+      ctx.arc(0,0,r,start,start+seg);
+      ctx.closePath();
+      ctx.fillStyle = PALETTE[i % PALETTE.length];
+      ctx.fill();
+      ctx.strokeStyle='#fff'; ctx.lineWidth=4; ctx.stroke();
+      // label
+      ctx.save();
+      ctx.rotate(start + seg/2);
+      ctx.textAlign='right';
+      ctx.fillStyle='#fff';
+      ctx.font='bold 52px sans-serif';
+      ctx.shadowColor='rgba(0,0,0,.4)'; ctx.shadowBlur=8;
+      ctx.fillText(names[i].length>12 ? names[i].slice(0,11)+'…' : names[i], r-40, 18);
+      ctx.restore();
+    }
+    ctx.restore();
+    // rim
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+    ctx.strokeStyle='#0f172a'; ctx.lineWidth=15; ctx.stroke();
+  }
+
+  function currentSector(rotationDeg){
+    if(!names.length) return null;
+    const n = names.length;
+    const seg = 360/n;
+    // Pointer sits at the top of the wheel = canvas angle 270deg.
+    // Sector i spans local angles [i*seg, (i+1)*seg). Convert top to the wheel's local frame.
+    let ang = (270 - (rotationDeg % 360) + 360) % 360;
+    let idx = Math.floor(ang / seg) % n;
+    return idx;
+  }
+
+  function spin(){
+    if(spinning || !names.length){ if(!names.length) shake(); return; }
+    spinning = true;
+    spinBtn.disabled = true;
+    resultEl.className = 'no-names';
+    resultEl.textContent = 'Крутим...';
+
+    const extra = 360*5 + Math.random()*360; // 5 full turns + random
+    const start = rotation;
+    const target = start + extra;
+    const duration = 4200;
+    const t0 = performance.now();
+
+    function ease(t){ return 1 - Math.pow(1-t, 3); } // easeOutCubic
+
+    function step(now){
+      const p = Math.min((now - t0)/duration, 1);
+      rotation = start + extra * ease(p);
+      drawWheel(rotation);
+      if(p < 1){
+        requestAnimationFrame(step);
+      }else{
+        finish(target);
+      }
+    }
+    requestAnimationFrame(step);
+
+    function finish(finalRotation){
+      const idx = currentSector(finalRotation);
+      spinning = false;
+      spinBtn.disabled = false;
+      const name = names[idx];
+      resultEl.className = 'result-box show';
+      resultEl.innerHTML = '🎉 Джекпот урвал(а) — <b>'+escapeHtml(name)+'</b>!';
+    }
+  }
+
+  function shake(){
+    resultEl.className = 'no-names';
+    resultEl.textContent = 'Добавьте имена участников, чтобы начать';
+  }
+
+  function render(){
+    renderNames();
+    drawWheel(rotation);
+  }
+
+  // Events
+  spinBtn.addEventListener('click', spin);
+  addBtn.addEventListener('click', addName);
+  newName.addEventListener('keydown', e=>{ if(e.key==='Enter') addName(); });
+  clearBtn.addEventListener('click', ()=>{
+    if(names.length && !confirm('Очистить список имён?')) return;
+    names = []; save(); render(); resultEl.className='no-names'; resultEl.textContent='Список пуст.';
+  });
+
+  function addName(){
+    const v = newName.value.trim();
+    if(!v) return;
+    if(names.length >= 24){ newName.placeholder='Максимум 24 имени'; return; }
+    names.push(v);
+    newName.value='';
+    save(); render();
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>
